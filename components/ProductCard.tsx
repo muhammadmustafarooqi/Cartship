@@ -7,6 +7,7 @@ import { ShoppingCart, Eye, Heart, Star, Sparkles, MoreHorizontal } from "lucide
 import { useCart } from "./CartProvider";
 import { useWishlist } from "./WishlistProvider";
 import { fbq } from "@/lib/fpq";
+import { getPlayableVideoUrl } from "@/lib/uploadClient";
 
 import { getColorHex } from "@/lib/utils";
 
@@ -177,7 +178,7 @@ export default function ProductCard({ product }: { product: Product }) {
   const fullStars = Math.floor(rating);
   const isOutOfStock = product.stock !== undefined && product.stock === 0;
 
-  const previewVideoUrl = product.previewVideoUrl?.trim() ?? "";
+  const previewVideoUrl = getPlayableVideoUrl(product.previewVideoUrl?.trim() ?? "");
   const hasVideo =
     Boolean(previewVideoUrl) &&
     (/^https?:\/\//i.test(previewVideoUrl) || previewVideoUrl.startsWith("/"));

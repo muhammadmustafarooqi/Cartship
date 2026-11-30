@@ -11,6 +11,7 @@ import { useCart } from "@/components/CartProvider";
 import { useSettings } from "@/lib/useSettings";
 import { fbq } from "@/lib/fpq";
 import { getColorHex } from "@/lib/utils";
+import { getPlayableVideoUrl } from "@/lib/uploadClient";
 import { ShoppingCart, Minus, Plus, Package, Zap, ShieldCheck, Frown, Truck, RefreshCcw, Play, Pause, ZoomIn, ZoomOut, RotateCcw, Check } from "lucide-react";
 import ProductDetailTabs from "@/components/ProductDetailTabs";
 
@@ -397,7 +398,7 @@ export default function ProductClient({ initialProduct, initialRelated, initialP
   const waMsg = `Hi! I want to order:\n*${product.name}*\nPrice: Rs. ${product.price.toLocaleString()}\n\nPlease confirm availability.`;
   const waUrl = `https://wa.me/${waNum}?text=${encodeURIComponent(waMsg)}`;
 
-  const previewVideoUrl = product.previewVideoUrl?.trim() ?? "";
+  const previewVideoUrl = getPlayableVideoUrl(product.previewVideoUrl?.trim() ?? "");
   const hasVideo =
     Boolean(previewVideoUrl) &&
     (/^https?:\/\//i.test(previewVideoUrl) || previewVideoUrl.startsWith("/"));
@@ -466,8 +467,10 @@ export default function ProductClient({ initialProduct, initialRelated, initialP
                   src={previewVideoUrl}
                   controls
                   autoPlay
+                  muted
                   loop
                   playsInline
+                  preload="metadata"
                   className="pd-main-media"
                   style={{
                     opacity: imgFade ? 1 : 0,

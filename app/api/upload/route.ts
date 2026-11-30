@@ -33,7 +33,9 @@ export async function POST(request: NextRequest) {
     const buffer = Buffer.from(bytes);
 
     const imagekit = getImageKit();
-    const isVideo = file.type.startsWith("video/");
+    const isVideo =
+      file.type.startsWith("video/") ||
+      /\.(mp4|mov|webm|m4v|avi|mkv|3gp|ogg)$/i.test(file.name || "");
     const safeFileName = file.name ? file.name.replace(/[^a-zA-Z0-9.-]/g, "_") : `file_${Date.now()}`;
 
     const result = await imagekit.upload({

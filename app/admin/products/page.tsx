@@ -6,7 +6,7 @@ import { Plus, Edit, Trash2, ToggleLeft, ToggleRight, X, Upload, Package, Star, 
 import { PRODUCT_CATEGORIES, PRODUCT_COLORS } from "@/lib/utils";
 import toast from "react-hot-toast";
 import { useDraft } from "@/lib/useDraft";
-import { uploadToImageKit } from "@/lib/uploadClient";
+import { uploadToImageKit, getPlayableVideoUrl } from "@/lib/uploadClient";
 
 interface ColorVariant {
   color: string;
@@ -64,6 +64,7 @@ export default function AdminProductsPage() {
   const [colorInput, setColorInput] = useState("");
   const [uploadingImage, setUploadingImage] = useState(false);
   const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [videoUploadProgress, setVideoUploadProgress] = useState<number | null>(null);
   const [uploadingColor, setUploadingColor] = useState<string | null>(null);
   const [colorImageUrlMap, setColorImageUrlMap] = useState<Record<string, string>>({});
   const [persistedNewDraft, setPersistedNewDraft] = useState<{ data: typeof EMPTY_PRODUCT; savedAt: string } | null>(null);
@@ -165,7 +166,7 @@ export default function AdminProductsPage() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Client-side file size check (100MB max)
+    // Client-side file size check (100MB max; note ImageKit free plan caps at 25MB)
     const maxMb = 100;
     if (file.size > maxMb * 1024 * 1024) {
       toast.error(`Video file is too large (max ${maxMb}MB)`);
@@ -174,20 +175,32 @@ export default function AdminProductsPage() {
     }
 
     setUploadingVideo(true);
+    setVideoUploadProgress(0);
     const fileSizeMb = (file.size / (1024 * 1024)).toFixed(1);
-    const toastId = toast.loading(`Uploading video (${fileSizeMb}MB)...`);
+    const toastId = toast.loading(`Uploading video (0% of ${fileSizeMb}MB)...`);
 
     try {
-      const data = await uploadToImageKit(file, { folder: "/cartship/videos" });
+      const data = await uploadToImageKit(file, {
+        folder: "/cartship/videos",
+        onProgress: ({ percent, loadedBytes, totalBytes }) => {
+          setVideoUploadProgress(percent);
+          const loadedMb = (loadedBytes / (1024 * 1024)).toFixed(1);
+          const totalMb = (totalBytes / (1024 * 1024)).toFixed(1);
+          toast.loading(`Uploading video: ${percent}% (${loadedMb} / ${totalMb}MB)`, {
+            id: toastId,
+          });
+        },
+      });
       if (data.url) {
         setForm((f) => ({ ...f, previewVideoUrl: data.url }));
         toast.success("Video uploaded successfully!", { id: toastId });
       }
     } catch (err: any) {
       console.error("Video upload error:", err);
-      toast.error(err.message || "Failed to upload video", { id: toastId });
+      toast.error(err.message || "Failed to upload video", { id: toastId, duration: 6000 });
     } finally {
       setUploadingVideo(false);
+      setVideoUploadProgress(null);
       e.target.value = "";
     }
   };
@@ -512,7 +525,10 @@ export default function AdminProductsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(submitPayload),
         });
-        if (!res.ok) throw new Error("Failed to update");
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || "Failed to update product");
+        }
         toast.success("Product updated!");
       } else {
         const res = await fetch("/api/products", {
@@ -520,7 +536,10 @@ export default function AdminProductsPage() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(submitPayload),
         });
-        if (!res.ok) throw new Error("Failed to create");
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || "Failed to create product");
+        }
         toast.success("Product created!");
       }
 
@@ -535,9 +554,9 @@ export default function AdminProductsPage() {
 
       setShowForm(false);
       fetchProducts();
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      toast.error("Something went wrong");
+      toast.error(err?.message || "Something went wrong");
     } finally {
       setSubmitting(false);
     }
@@ -1015,15 +1034,22 @@ export default function AdminProductsPage() {
                         </div>
                         <div style={{ textAlign: "center" }}>
                           <span style={{ fontSize: "14px", fontWeight: 600, color: "#1f2937" }}>
-                            {uploadingVideo ? "Uploading..." : "Click to upload video from device"}
+                            {uploadingVideo
+                              ? `Uploading video${videoUploadProgress !== null ? ` (${videoUploadProgress}%)` : "..."}`
+                              : "Click to upload video from device"}
                           </span>
                           <p style={{ fontSize: "12px", color: "#6b7280", marginTop: "2px" }}>
-                            Supports MP4, WebM, OGG
+                            Supports MP4, MOV, WebM (recommended under 25MB)
                           </p>
+                          {uploadingVideo && videoUploadProgress !== null && (
+                            <div style={{ width: "200px", maxWidth: "100%", height: "6px", background: "#e5e7eb", borderRadius: "999px", overflow: "hidden", margin: "8px auto 0" }}>
+                              <div style={{ width: `${videoUploadProgress}%`, height: "100%", background: "#ff6b00", transition: "width 0.2s ease" }} />
+                            </div>
+                          )}
                         </div>
                         <input
                           type="file"
-                          accept="video/*"
+                          accept="video/*,.mp4,.mov,.webm,.m4v,.mkv,.3gp"
                           disabled={uploadingVideo}
                           onChange={handleVideoUpload}
                           style={{ display: "none" }}
@@ -1038,9 +1064,12 @@ export default function AdminProductsPage() {
                   {form.previewVideoUrl && (
                     <div style={{ marginTop: "12px", borderRadius: "10px", overflow: "hidden", border: "2px solid #e5e7eb", maxWidth: "280px" }}>
                       <video
-                        src={form.previewVideoUrl}
+                        key={form.previewVideoUrl}
+                        src={getPlayableVideoUrl(form.previewVideoUrl)}
                         controls
                         muted
+                        playsInline
+                        preload="metadata"
                         style={{ width: "100%", display: "block", background: "#000" }}
                       />
                       <div style={{ padding: "8px 12px", background: "#f9fafb", fontSize: "12px", color: "#6b7280", display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid #e5e7eb" }}>
@@ -1339,8 +1368,16 @@ export default function AdminProductsPage() {
 
               <div style={{ display: "flex", gap: "12px", justifyContent: "flex-end", marginTop: "24px", flexWrap: "wrap" }}>
                 <button type="button" onClick={() => setShowForm(false)} className="btn-secondary" style={{ flex: "1 1 auto", minWidth: "120px" }}>Cancel</button>
-                <button type="submit" className="btn-primary" disabled={submitting} style={{ flex: "1 1 auto", minWidth: "120px" }}>
-                  {submitting ? "Saving..." : editingProduct ? "Update Product" : "Create Product"}
+                <button type="submit" className="btn-primary" disabled={submitting || uploadingImage || uploadingVideo || Boolean(uploadingColor)} style={{ flex: "1 1 auto", minWidth: "120px" }}>
+                  {uploadingVideo
+                    ? `Uploading Video${videoUploadProgress !== null ? ` (${videoUploadProgress}%)` : "..."}`
+                    : uploadingImage || uploadingColor
+                    ? "Uploading Images..."
+                    : submitting
+                    ? "Saving..."
+                    : editingProduct
+                    ? "Update Product"
+                    : "Create Product"}
                 </button>
               </div>
             </form>
