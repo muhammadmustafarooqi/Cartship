@@ -1,5 +1,13 @@
 const mongoose = require("mongoose");
-const MONGODB_URI = "mongodb+srv://jackcartersmith1_db_user:ye1Sks0VnKrhbCEk@cluster0.o5bwxnj.mongodb.net/?appName=Cluster0";
+const fs = require("fs");
+require("dotenv").config({ path: fs.existsSync(".env.local") ? ".env.local" : ".env" });
+
+const MONGODB_URI = process.env.MONGODB_URI;
+
+if (!MONGODB_URI) {
+  console.error("Please define MONGODB_URI in .env.local");
+  process.exit(1);
+}
 
 async function main() {
   await mongoose.connect(MONGODB_URI);
@@ -8,4 +16,8 @@ async function main() {
   console.log(orders);
   process.exit(0);
 }
-main().catch(console.error);
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
